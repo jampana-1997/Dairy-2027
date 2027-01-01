@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Diary 2027</title>
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#172033;--muted:#667085;--accent:#3157c8;--line:#e6eaf2}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Arial,sans-serif}
+header{background:#172b5b;color:white;padding:25px 18px}header h1{margin:0;font-size:26px}header p{margin:4px 0 0;color:#d9e2ff}
+main{max-width:1100px;margin:22px auto;padding:0 14px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+button{border:0;border-radius:9px;padding:10px 15px;background:#e7ebf5;color:#203052;font-weight:700;cursor:pointer}
+button.active{background:var(--accent);color:white}.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:0 4px 18px #1b2b4b0a}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.top h2{margin:0 0 4px}.muted{color:var(--muted);font-size:13px}
+input{padding:10px 12px;border:1px solid var(--line);border-radius:8px;min-width:210px}
+.status{margin:12px 0;color:var(--muted);font-size:13px}
+.tablewrap{overflow:auto;margin-top:12px}table{width:100%;border-collapse:collapse;min-width:650px}th,td{padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:#f7f8fc;color:#344054;position:sticky;top:0}td{white-space:pre-wrap}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:14px 0}.stat{background:#f7f8fc;border:1px solid var(--line);border-radius:11px;padding:13px}.stat b{display:block;font-size:21px;margin-top:4px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:22px}
+@media(max-width:600px){header h1{font-size:22px}.panel{padding:13px}}
+</style>
+</head>
+<body>
+<header><h1>My Diary 2027</h1><p>My personal journal · Daily records and memories</p></header>
+<main>
+<div class="tabs" id="tabs">
+<button class="active" data-tab="Daily Diary">Daily Diary</button>
+<button data-tab="Finance">Finance</button>
+<button data-tab="Health Tracker">Health</button>
+<button data-tab="Learning & Career">Learning & Career</button>
+<button data-tab="Important Events">Important Events</button>
+<button data-tab="Photos & Memories">Photos & Memories</button>
+<button data-tab="Reminders">Reminders</button>
+<button data-tab="Goals 2027">Goals 2027</button>
+</div>
+<section class="panel">
+<div class="top"><div><h2 id="heading">Daily Diary</h2><div class="muted">Data is read from your Google Sheet.</div></div><input id="search" placeholder="Search this section…" aria-label="Search"></div>
+<div class="cards" id="stats"></div>
+<div class="status" id="status">Loading sheet data…</div>
+<div class="tablewrap"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+</section>
+</main>
+<footer>My Diary 2027 · Read-only website connected to Google Sheets</footer>
+<script>
+const SHEET_ID = "14nisZQtZG_Ojy5LmDFp8z7TdSlPlMqZw";
+/* Change these names if your Google Sheet tabs use different names. */
+const TAB_NAMES = {
+ "Daily Diary":"Daily Diary",
+ "Finance":"Finance",
+ "Health Tracker":"Health Tracker",
+ "Learning & Career":"Learning & Career",
+ "Important Events":"Important Events",
+ "Photos & Memories":"Photos & Memories",
+ "Reminders":"Reminders",
+ "Goals 2027":"Goals 2027"
+};
+let currentTab="Daily Diary", rows=[];
+function gvizUrl(tab){
+ return "https://docs.google.com/spreadsheets/d/"+SHEET_ID+"/gviz/tq?sheet="+encodeURIComponent(TAB_NAMES[tab])+"&tqx=out:json";
+}
+function parseGviz(text){
+ const start=text.indexOf("{"), end=text.lastIndexOf("}");
+ if(start<0||end<0) throw new Error("Google Sheets response could not be read");
+ const data=JSON.parse(text.slice(start,end+1)).table;
+ const headers=data.cols.map((c,i)=>c.label||("Column "+(i+1)));
+ const body=data.rows.map(r=>r.c.map(c=>c?(c.f??c.v??""):""));
+ return {headers,body};
+}
+async function load(){
+ const status=document.getElementById("status");
+ status.textContent="Loading "+currentTab+"…";
+ document.getElementById("heading").textContent=currentTab;
+ document.getElementById("thead").innerHTML="";
+ document.getElementById("tbody").innerHTML="";
+ try{
+  const res=await fetch(gvizUrl(currentTab));
+  if(!res.ok) throw new Error("Could not access the Google Sheet");
+  const parsed=parseGviz(await res.text());
+  rows=parsed.body;
+  render(parsed.headers,rows);
+  status.textContent=rows.length+" row(s) loaded. Last checked: "+new Date().toLocaleTimeString();
+ }catch(e){
+  status.textContent="Could not load data. Set the Google Sheet sharing to “Anyone with the link – Viewer” and check that the tab name is exactly “"+TAB_NAMES[currentTab]+"”.";
+  document.getElementById("tbody").innerHTML='<tr><td>Sheet data is not available yet. Check sharing and tab name.</td></tr>';
+ }
+}
+function render(headers,data){
+ document.getElementById("thead").innerHTML="<tr>"+headers.map(h=>"<th>"+esc(h)+"</th>").join("")+"</tr>";
+ const q=document.getElementById("search").value.toLowerCase();
+ const filtered=data.filter(r=>r.join(" ").toLowerCase().includes(q));
+ document.getElementById("tbody").innerHTML=filtered.map(r=>"<tr>"+r.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join("")||'<tr><td>No entries found.</td></tr>';
+ const stats=document.getElementById("stats");
+ if(currentTab==="Finance"){
+  const idx=headers.findIndex(h=>String(h).toLowerCase().includes("income"));
+  const ex=headers.findIndex(h=>String(h).toLowerCase().includes("expenditure"));
+  const sum=i=>i<0?0:data.reduce((s,r)=>s+(Number(String(r[i]??"").replace(/[₹,]/g,""))||0),0);
+  stats.innerHTML='<div class="stat">Total Income<b>₹'+sum(idx).toLocaleString("en-IN")+'</b></div><div class="stat">Total Expenditure<b>₹'+sum(ex).toLocaleString("en-IN")+'</b></div><div class="stat">Balance<b>₹'+(sum(idx)-sum(ex)).toLocaleString("en-IN")+'</b></div>';
+ }else stats.innerHTML='<div class="stat">Entries<b>'+data.length+'</b></div>';
+}
+function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+document.getElementById("tabs").addEventListener("click",e=>{if(e.target.dataset.tab){document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("active",b===e.target));currentTab=e.target.dataset.tab;document.getElementById("search").value="";load();}});
+document.getElementById("search").addEventListener("input",()=>{const h=[...document.querySelectorAll("#thead th")].map(x=>x.textContent);render(h,rows);});
+load();
+setInterval(load,60000);
+</script>
+</body></html>
