@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Diary 2027</title>
+<style>
+:root{--bg:#f5f6f8;--panel:#fff;--text:#20242b;--muted:#68717e;--line:#e2e5e9;--accent:#2457a6}
+[data-theme="dark"]{--bg:#15181d;--panel:#20252c;--text:#eef1f5;--muted:#aab3bf;--line:#353d47;--accent:#8db5ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Arial,sans-serif}
+main{max-width:1100px;margin:28px auto;padding:0 16px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+h1{font-size:26px;margin:0}#clock{color:var(--muted);font-size:14px}
+button,select,input{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:9px 11px}button{cursor:pointer}
+.filters{display:flex;gap:9px;flex-wrap:wrap;background:var(--panel);padding:13px;border:1px solid var(--line);border-radius:10px;margin-bottom:16px}
+.filters label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}#status{color:var(--muted);margin:12px 2px;font-size:13px}
+.section{background:var(--panel);border:1px solid var(--line);border-radius:10px;margin:12px 0;overflow:hidden}
+.section h2{font-size:17px;margin:0;padding:13px 15px;border-bottom:1px solid var(--line)}
+.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:560px}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+th{font-size:13px;color:var(--muted);font-weight:600;background:color-mix(in srgb,var(--panel),var(--bg) 45%)}tr:last-child td{border-bottom:0}
+.empty{padding:16px;color:var(--muted)}.small{font-size:12px;color:var(--muted)}
+@media(max-width:600px){main{margin:18px auto}h1{font-size:22px}.filters>*{width:100%}.filters label{justify-content:space-between}}
+</style></head><body><main>
+<header><div><h1>My Diary 2027</h1><div id="clock">Loading date and time…</div></div><button id="themeBtn">Dark mode</button></header>
+<div class="filters">
+<label>Section <select id="section"><option value="all">All sections</option></select></label>
+<label>From <input id="from" type="date"></label><label>To <input id="to" type="date"></label>
+<label>Month <select id="month"><option value="">All months</option></select></label>
+<input id="search" type="search" placeholder="Search entries…"><button id="reset">Clear filters</button>
+</div><div id="status">Connecting to Google Sheet…</div><div id="content"></div>
+<p class="small">Enter data in Google Sheets. This website displays the sheet contents only.</p>
+</main><script>
+const SHEET_ID="14nisZQtZG_Ojy5LmDFp8z7TdSlPlMqZw";
+const TABS=[
+{name:"Daily Diary",dateCol:"Date",headers:["Date","Day","Title","Office / Work","Personal Life"]},
+{name:"Finance Tracker",dateCol:"Date",headers:["Date","Income","Expenditure","M","C"]},
+{name:"Health Tracker",dateCol:"Date",headers:["Date","Weight (kg)","Exercise","Food Rating","Water (L)","Sleep (hours)","Health Notes"]},
+{name:"Life Tracker",dateCol:"Date",headers:["Date","Best Moment","Worst Moment","Mistakes & Lessons","Personal Thoughts","Photo Link"]},
+{name:"Goals 2027",dateCol:"Target Date",headers:["Goal ID","Category","Goal","Target Date","Why It Matters","Progress (%)","Status","Notes"]}
+];
+const $=id=>document.getElementById(id);let datasets={};
+TABS.forEach(t=>{let o=document.createElement("option");o.value=t.name;o.textContent=t.name;$("section").appendChild(o)});
+["January","February","March","April","May","June","July","August","September","October","November","December"].forEach((m,i)=>{let o=document.createElement("option");o.value=String(i+1).padStart(2,"0");o.textContent=m;$("month").appendChild(o)});
+function tick(){let d=new Date();$("clock").textContent=d.toLocaleDateString("en-IN",{weekday:"long",day:"2-digit",month:"long",year:"numeric"})+" · "+d.toLocaleTimeString("en-IN")}tick();setInterval(tick,1000);
+function theme(d){document.documentElement.dataset.theme=d?"dark":"light";$("themeBtn").textContent=d?"Light mode":"Dark mode";localStorage.setItem("diary-theme",d?"dark":"light")}
+$("themeBtn").onclick=()=>theme(document.documentElement.dataset.theme!=="dark");theme(localStorage.getItem("diary-theme")==="dark");
+function parse(raw){let a=raw.indexOf("{"),b=raw.lastIndexOf("}");if(a<0||b<a)throw Error("Invalid sheet response");return JSON.parse(raw.slice(a,b+1))}
+function val(c){if(!c)return "";let v=c.f!==undefined?c.f:c.v;if(v===null||v===undefined)return "";if(typeof v==="object"){if(v.v!==undefined)return val({v:v.v});if(v.year!==undefined&&v.month!==undefined&&v.day!==undefined)return `Date(${v.year},${v.month},${v.day})`;return ""}return v}
+function dateText(v){if(!v)return "";let m=String(v).match(/Date\((\d+),(\d+),(\d+)/);if(m)return `${m[1]}-${String(+m[2]+1).padStart(2,"0")}-${String(m[3]).padStart(2,"0")}`;let s=String(v),iso=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(iso)return `${iso[1]}-${iso[2].padStart(2,"0")}-${iso[3].padStart(2,"0")}`;let us=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(us)return `${us[3]}-${us[1].padStart(2,"0")}-${us[2].padStart(2,"0")}`;return s}
+async function load(tab){
+ let u=`https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?sheet=${encodeURIComponent(tab.name)}&tqx=out:json`;
+ let r=await fetch(u);if(!r.ok)throw Error("Fetch failed");let d=parse(await r.text());
+ let rows=(d.table.rows||[]).map(row=>{let o={};tab.headers.forEach((h,i)=>o[h]=val(row.c?.[i]));return o});
+ rows=rows.filter(o=>Object.values(o).some(x=>x!==""&&x!==null&&x!==undefined));
+ return rows;
+}
+function render(){
+ let sel=$("section").value,from=$("from").value,to=$("to").value,mon=$("month").value,q=$("search").value.toLowerCase().trim();$("content").innerHTML="";let count=0;
+ TABS.filter(t=>sel==="all"||sel===t.name).forEach(t=>{
+  let rows=datasets[t.name]||[];
+  rows=rows.filter(o=>{let dt=dateText(o[t.dateCol]);if(from&&dt&&dt<from)return false;if(to&&dt&&dt>to)return false;if(mon&&dt&&dt.slice(5,7)!==mon)return false;if(q&&!Object.values(o).some(v=>String(v).toLowerCase().includes(q)))return false;return true});
+  let sec=document.createElement("section");sec.className="section";let h=document.createElement("h2");h.textContent=t.name;sec.appendChild(h);
+  let wrap=document.createElement("div");wrap.className="tablewrap";let table=document.createElement("table"),thead=document.createElement("thead"),trh=document.createElement("tr");
+  // Always render the known template headings, even when the tab has no entries yet.
+  t.headers.forEach(x=>{let th=document.createElement("th");th.textContent=x;trh.appendChild(th)});thead.appendChild(trh);table.appendChild(thead);
+  let tb=document.createElement("tbody");
+  if(!rows.length){let tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=t.headers.length;td.className="empty";td.textContent="No entries yet. Add data in Google Sheets.";tr.appendChild(td);tb.appendChild(tr)}
+  else{rows.forEach(o=>{let tr=document.createElement("tr");t.headers.forEach(k=>{let td=document.createElement("td");td.textContent=k.toLowerCase().includes("date")?dateText(o[k]):String(o[k]??"");tr.appendChild(td)});tb.appendChild(tr);count++})}
+  table.appendChild(tb);wrap.appendChild(table);sec.appendChild(wrap);
+  $("content").appendChild(sec);
+ });$("status").textContent=`${count} matching row(s) · Last refreshed ${new Date().toLocaleTimeString("en-IN")}`;
+}
+async function refresh(){
+ $("status").textContent="Loading Google Sheet data…";
+ // Load tabs independently, so one missing tab will not hide the other section headings.
+ let errors=[];for(let t of TABS){try{datasets[t.name]=await load(t)}catch(e){datasets[t.name]=[];errors.push(t.name)}}
+ render();if(errors.length)$("status").textContent+=" · Could not read: "+errors.join(", ")+" (check exact tab names and Viewer sharing)";
+}
+["section","from","to","month","search"].forEach(id=>$(id).addEventListener("input",render));
+$("reset").onclick=()=>{$("section").value="all";$("from").value="";$("to").value="";$("month").value="";$("search").value="";render()};
+refresh();setInterval(refresh,60000);
+</script></body></html>
